@@ -4,7 +4,7 @@ import streamlit as st
 from dotenv import load_dotenv
 
 from utils.datasets import load_sample
-from utils.ingest import parse_json
+from utils.ingest import parse_json, parse_parquet
 
 load_dotenv()
 
@@ -61,18 +61,20 @@ if uploaded_file is not None:
             st.warning(f"File is {size_mb:.1f}MB — large files may take longer to process.")
 
         try:
-            if uploaded_file.name.endswith(".csv"):
+            nested_cols = []
+            filename = uploaded_file.name.lower()
+            if filename.endswith(".csv"):
                 df = pd.read_csv(uploaded_file)
-            elif uploaded_file.name.endswith(".parquet"):
-                df = pd.read_parquet(uploaded_file)
+            elif filename.endswith(".parquet"):
+                df, nested_cols = parse_parquet(uploaded_file)
             else:
                 raw = json.load(uploaded_file)
                 df, nested_cols = parse_json(raw)
-                if nested_cols:
-                    st.warning(
-                        f"Deeply nested fields detected: `{'`, `'.join(nested_cols)}`. "
-                        "Only one level of nesting was flattened — nested values in these columns are shown as-is."
-                    )
+            if nested_cols:
+                st.warning(
+                    f"Nested values in `{'`, `'.join(nested_cols)}` are shown as JSON text. "
+                    "Empty lists and objects count as missing."
+                )
 
             if df.empty:
                 st.warning("The uploaded file contains no rows. Please upload a file with data.")

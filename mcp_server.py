@@ -20,7 +20,7 @@ from mcp.server import MCPServer
 
 from utils.completeness import analyze_completeness_batch
 from utils.coverage import evaluate_coverage
-from utils.ingest import parse_json
+from utils.ingest import parse_json, parse_parquet
 
 logger = logging.getLogger(__name__)
 mcp = MCPServer("fieldmapper")
@@ -97,9 +97,9 @@ def load_dataset(path: str) -> dict:
     ...). Files over 50MB are rejected.
 
     JSON is flattened one level deep (lists of records, or a dict wrapping
-    a list of records). Columns that are still nested after that are
-    reported back in `nested_columns` rather than silently dropped — the
-    values are preserved as-is in those columns.
+    a list of records). Remaining nested JSON or Parquet values become
+    JSON text, with empty lists and objects counted as missing. The
+    affected columns are returned in `nested_columns`.
     """
     logger.info(f"Loading dataset from {path!r}")
     resolved = _resolve_dataset_path(path)
@@ -110,7 +110,7 @@ def load_dataset(path: str) -> dict:
     if suffix == ".csv":
         df = pd.read_csv(resolved)
     elif suffix == ".parquet":
-        df = pd.read_parquet(resolved)
+        df, nested_columns = parse_parquet(resolved)
     elif suffix == ".json":
         with open(resolved) as f:
             raw = json.load(f)
