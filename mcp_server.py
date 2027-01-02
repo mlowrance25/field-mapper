@@ -108,7 +108,23 @@ def load_dataset(path: str) -> dict:
     nested_columns: list[str] = []
     suffix = resolved.suffix.lower()
     if suffix == ".csv":
-        df = pd.read_csv(resolved)
+        try:
+            # Without a header, the first record sets the expected width.
+            # Check the first data row before pandas can treat extra fields
+            # as an implicit index. The normal read checks later rows.
+            with resolved.open("rb") as source:
+                pd.read_csv(source, header=None, nrows=2, dtype=str)
+                source.seek(0)
+                # A new parser chunk can otherwise accept an extra field
+                # on its first row and silently discard the last column.
+                df = pd.read_csv(source, low_memory=False)
+        except pd.errors.EmptyDataError:
+            raise ValueError("Empty CSV. Provide a header and at least one data row.") from None
+        except pd.errors.ParserError:
+            raise ValueError(
+                "Invalid CSV. Check field counts and close all quotes. "
+                "Quote fields containing commas."
+            ) from None
     elif suffix == ".parquet":
         df = pd.read_parquet(resolved)
     elif suffix == ".json":
